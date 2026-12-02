@@ -1,0 +1,5 @@
+# Inputs of the delivery side. Model, mode and keys are set in the knowledge layer's settings.yaml.
+# Machine-specific values: settings.local.yaml (never committed).
+knowledge_layer: ../knowledge-layer   # where the knowledge-layer repo is (or env KNOWLEDGE_LAYER)
+pack: packs/claims-v0                 # fake agent replies and batch data for the project
+work_dir: work                        # warehouse, designs, code and contracts are written here

@@ -1,0 +1,33 @@
+# FAKE AGENT OUTPUT (hand-written). Stands in for the build agent for silver tables.
+src_claim:
+  rules: [claim.latest_version, claim.currency, claim.status_codes, claim.date_sequence, payment.before_report]
+  clean: |
+    WITH latest AS (SELECT * FROM bronze.claim QUALIFY row_number() OVER (PARTITION BY claim_id ORDER BY last_updated DESC, _load_ts DESC) = 1)
+    SELECT claim_id, policy_id, CAST(loss_date AS DATE) AS loss_date, CAST(report_date AS DATE) AS report_date,
+           CAST(claim_amount AS DECIMAL(18,2)) AS claim_amount, currency, status, CAST(last_updated AS DATE) AS last_updated,
+           CAST(report_date AS DATE) < CAST(loss_date AS DATE) AS flag_report_before_loss,
+           EXISTS (SELECT 1 FROM bronze.payment pm WHERE pm.claim_id = latest.claim_id
+                   AND CAST(pm.payment_date AS DATE) < CAST(latest.report_date AS DATE)) AS flag_payment_before_report
+    FROM latest
+    WHERE currency = 'USD' AND status IN ({list:claim.status_codes})
+  quarantine: |
+    WITH latest AS (SELECT * FROM bronze.claim QUALIFY row_number() OVER (PARTITION BY claim_id ORDER BY last_updated DESC, _load_ts DESC) = 1)
+    SELECT claim_id, claim_amount, currency, status,
+           CASE WHEN currency <> 'USD' THEN 'non-USD, held and not converted' ELSE 'unknown status code' END AS reason
+    FROM latest
+    WHERE NOT coalesce(currency = 'USD' AND status IN ({list:claim.status_codes}), false)
+src_policy:
+  rules: [policy.current_record, policy.date_order, policy.status_codes]
+  clean: |
+    WITH latest AS (SELECT * FROM bronze.policy QUALIFY row_number() OVER (PARTITION BY policy_id ORDER BY updated_at DESC, _load_ts DESC) = 1)
+    SELECT policy_id, customer_id, policy_type, status, CAST(effective_date AS DATE) AS effective_date,
+           CAST(expiry_date AS DATE) AS expiry_date, CAST(annual_premium AS DECIMAL(18,2)) AS annual_premium,
+           CAST(coverage_limit AS DECIMAL(18,2)) AS coverage_limit, CAST(deductible AS DECIMAL(18,2)) AS deductible
+    FROM latest
+    WHERE CAST(effective_date AS DATE) < CAST(expiry_date AS DATE) AND status IN ({list:policy.status_codes})
+  quarantine: |
+    WITH latest AS (SELECT * FROM bronze.policy QUALIFY row_number() OVER (PARTITION BY policy_id ORDER BY updated_at DESC, _load_ts DESC) = 1)
+    SELECT policy_id, status, effective_date, expiry_date,
+           CASE WHEN CAST(effective_date AS DATE) >= CAST(expiry_date AS DATE) THEN 'ends before it starts' ELSE 'unknown status code' END AS reason
+    FROM latest
+    WHERE NOT coalesce(CAST(effective_date AS DATE) < CAST(expiry_date AS DATE) AND status IN ({list:policy.status_codes}), false)

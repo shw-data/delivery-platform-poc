@@ -1,0 +1,3 @@
+claim_id,policy_id,loss_date,report_date,claim_amount,currency,status,last_updated
+CL001,P001,2024-02-10,2024-02-12,8200,USD,C,2024-12-01
+CL012,P002,2024-11-20,2024-11-21,25000,USD,O,2024-11-25

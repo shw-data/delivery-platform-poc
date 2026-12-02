@@ -1,0 +1,4 @@
+settings.local.yaml
+work/
+__pycache__/
+*.duckdb

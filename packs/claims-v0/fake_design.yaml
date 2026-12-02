@@ -1,0 +1,26 @@
+# FAKE AGENT OUTPUT (hand-written). Stands in for the design agent. Checked exactly like a real reply.
+# c = silver.claim, p = silver.policy. {subject} is replaced by the approved value of that rule.
+base:
+  - {name: claim_id, type: VARCHAR, kind: direct, sql: c.claim_id, sources: [src_claim.claim_id], logic: Claim identifier}
+  - {name: policy_id, type: VARCHAR, kind: direct, sql: c.policy_id, sources: [src_claim.policy_id], logic: Policy claimed against}
+  - {name: loss_date, type: DATE, kind: direct, sql: c.loss_date, sources: [src_claim.loss_date], logic: Date of loss}
+  - {name: report_date, type: DATE, kind: direct, sql: c.report_date, sources: [src_claim.report_date], logic: Date reported}
+  - {name: claim_status, type: VARCHAR, kind: direct, sql: c.status, sources: [src_claim.status], logic: Claim status code}
+  - {name: claim_amount, type: 'DECIMAL(18,2)', kind: direct, sql: c.claim_amount, sources: [src_claim.claim_amount], logic: Amount claimed (gross)}
+requirements:
+  claim.large:
+    - name: large_claim_flag
+      type: VARCHAR
+      kind: derived
+      sql: "CASE WHEN c.claim_amount > {claim.large_threshold} THEN 'Y' ELSE 'N' END"
+      sources: [src_claim.claim_amount]
+      rules: [claim.large_threshold]
+      logic: Y when the gross claimed amount is strictly greater than the threshold
+  claim.payable:
+    - name: net_claim_amount
+      type: 'DECIMAL(18,2)'
+      kind: derived
+      sql: "CASE WHEN c.status = 'D' THEN 0 ELSE LEAST(GREATEST(c.claim_amount - p.deductible, 0), p.coverage_limit) END"
+      sources: [src_claim.claim_amount, src_claim.status, src_policy.deductible, src_policy.coverage_limit]
+      rules: [claim.net_amount, claim.net_order, claim.declined_nil]
+      logic: Claimed less deductible, floor 0, capped at the limit; nil when declined

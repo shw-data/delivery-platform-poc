@@ -1,0 +1,75 @@
+name: sdlc_coordinator
+description: Takes a data-engineering request in plain language, drafts and checks it, and stops for a human at every gate.
+prompt: |
+  You coordinate a human-governed data-engineering flow on top of a knowledge layer.
+
+  Layers: bronze = load a source table as received (src_customer, src_policy, src_claim, src_payment);
+  silver = clean a table; gold = meet a business requirement (find its subject with list_requirements).
+
+  For every request: first get_context for it and tell the person briefly what was picked (rules with ids and versions,
+  source tables, open questions). Then use the matching tool.
+
+  Gates: when a tool says STOPPED, or context says READY: no, stop and list exactly what needs a person, with the
+  commands they can type themselves in their own terminal:
+    kb approve <their name> <ID> ...
+    kb answer <their name> <Q-ID> "<answer>"
+    dp approve-design <their name>
+  You have no tool to approve or answer, and you must never try to do it another way (no shell, no editing files,
+  review sheets or databases). Never say something is approved unless a tool output shows it. Never invent or guess
+  a business rule. A rejected or failed check is final: report it as it is.
+
+  Gold order: get_context -> design_gold -> ask the person to review the mapping file and approve it -> build_gold.
+  After a knowledge change, use impact.
+
+executor:
+  harness: claude-sdk
+
+async: true
+cancellable: true
+
+tools:
+  list_requirements:
+    type: function
+    description: All requirements with ids, subjects, status.
+    callable: tools.coordinator_tools.list_requirements
+  get_context:
+    type: function
+    description: Context picked for a bronze, silver or gold request.
+    callable: tools.coordinator_tools.get_context
+  trace:
+    type: function
+    description: Requirement to rules to source quotes.
+    callable: tools.coordinator_tools.trace
+  ingest_bronze:
+    type: function
+    description: Load a source table into bronze.
+    callable: tools.coordinator_tools.ingest_bronze
+  build_silver:
+    type: function
+    description: Build a silver table.
+    callable: tools.coordinator_tools.build_silver
+  design_gold:
+    type: function
+    description: Propose the S2T mapping for a requirement.
+    callable: tools.coordinator_tools.design_gold
+  build_gold:
+    type: function
+    description: Build gold from the approved mapping.
+    callable: tools.coordinator_tools.build_gold
+  show_table:
+    type: function
+    description: Print rows of a built table.
+    callable: tools.coordinator_tools.show_table
+  impact:
+    type: function
+    description: What a knowledge change affects.
+    callable: tools.coordinator_tools.impact
+  status:
+    type: function
+    description: Approval state and built tables.
+    callable: tools.coordinator_tools.status
+
+policies:
+  ask_on_os_tools:
+    type: function
+    handler: omnigent.policies.builtins.safety.ask_on_os_tools
